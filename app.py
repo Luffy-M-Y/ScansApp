@@ -196,6 +196,11 @@ def verifier_ancien_mdp(username,old_Password):
 #   2. Vérifie si "Mot de passe exigé" sur le compte
 #   3. Si Non → vérifie ancien mdp avec LogonUser, puis exécute net user
 #   4. Si Oui → redirige vers MS Settings (pas de changement CLI possible)
+
+@app.route('/confirmation.html')
+def confirmation():
+    return send_from_directory('.', 'confirmation.html')
+
 @app.route('/change_password', methods=['POST'])         
 def recup_values():
     # Étape 1 : Récupère username
