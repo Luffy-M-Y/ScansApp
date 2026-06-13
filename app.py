@@ -9,7 +9,16 @@ app = Flask(__name__)
 # ════════════════════════════════════════
 # SECTION 1 : RÉCUPÉRATION DONNÉES WIFI
 # ════════════════════════════════════════
- 
+import ctypes
+
+def is_admin():
+    try:
+        return ctypes.windll.shell32.IsUserAnAdmin()
+    except:
+        return False
+
+print(f"Flask admin: {is_admin()}")
+
 # Fonction 1.1 : Récupère SSID
 # Exécute : netsh wlan show interfaces
 # Parse : cherche ligne avec "SSID" (pas "BSSID")
@@ -218,21 +227,22 @@ def verifier_ancien_mdp(username,old_Password):
 
 def check_account_password_status(username):
     try:
-        ps_cmd = f'''
-        Add-Type -AssemblyName System.DirectoryServices.AccountManagement
-        $context = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
-        $context.ValidateCredentials('{username}', '')
-        '''
+        ps_cmd = f'''Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+$context = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
+$context.ValidateCredentials('{username}', '')'''
         result = subprocess.run(['powershell', '-Command', ps_cmd], capture_output=True, text=True, encoding="cp850", creationflags=subprocess.CREATE_NO_WINDOW)
         
-        # Si exception dans stderr
-        if "MethodInvocationException" in result.stderr or "PrincipalOperationException" in result.stderr:
-            return False  # Exception = mdp existe
+        print(f"PowerShell stdout: '{result.stdout}'")
+        print(f"PowerShell stderr: '{result.stderr}'")
+        print(f"PowerShell returncode: {result.returncode}")
         
-        # Si pas d'exception, regarde stdout
-        return 'True' in result.stdout  # True = pas mdp
-    except:
-        return False  # Fallback = mdp existe
+        if "MethodInvocationException" in result.stderr or "PrincipalOperationException" in result.stderr:
+            return False
+        
+        return 'True' in result.stdout
+    except Exception as e:
+        print(f"Exception: {e}")
+        return False
     
 # ════════════════════════════════════════
 # SECTION 5 : CHANGEMENT MOT DE PASSE
@@ -253,6 +263,8 @@ def confirmation():
 
 @app.route('/change_password', methods=['POST'])         
 def recup_values():
+    if not is_admin():
+        return jsonify({"error": "Admin requis. Relance l'app en admin."})
     print('recup value')
     # Étape 1 : Récupère username
     # Lit user.txt (créé par run.bat AVANT élévation admin)
@@ -282,36 +294,43 @@ def recup_values():
     print(f"check_passord_required = {result_check}")
     
     if result_check == False:
-        # CAS 1 : Mot de passe non exigé
-        print('la sortie est trouvée mot de passe non exigé')
+        print('Mot de passe non exigé')
+    
+        # Lance PowerShell pour test
+        ps_cmd = f'''Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+        $context = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
+        $context.ValidateCredentials('{username}', '')'''
+        result = subprocess.run(['powershell', '-Command', ps_cmd], capture_output=True, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW)
         
-        # Utilise la fonction
-        account_has_no_password = check_account_password_status(username)
-        print(f"account_has_no_password = {account_has_no_password}")
-
-        # Applique la logique
-        if account_has_no_password and old_Password == '':
-            print("Le password est vide et la commande power shell a fonctionner")
+        print(f"PowerShell returncode: {result.returncode}")
+        
+        # SI vide + exception (returncode=1) → accept
+        if old_Password == '' and result.returncode == 1:
+            print("mot de passe vide")
             proceed = True
-        elif not account_has_no_password and verifier_ancien_mdp(username, old_Password):
-            print("Le password est non vide et la verification à confirmée le password")
+        # SINON SI non-vide + mdp correct → accept
+        elif old_Password != '' and verifier_ancien_mdp(username, old_Password):
+            print("L'ancien mot de passe correspond")
             proceed = True
         else:
-            print("Mot de passe de passe incorect")
+            print("aucun d'eux ne fonctonne")
             proceed = False
 
         if proceed:
             result = subprocess.run(
-                f'net user "{username}" "{new_Password}"',
-                capture_output=True,
-                encoding="utf-8",
-                text=True,
-                shell=True
-            )
+            ['net', 'user', username, new_Password],
+            capture_output=True,
+            encoding="cp850",
+            text=True
+        )
+            print(f'returncode: {result.returncode}')
+            print(f'stdout: {result.stdout}')
+            print(f'stderr: {result.stderr}')
+            
             if result.returncode == 0:
                 return jsonify({"success": True})
             else:
-                return jsonify({"error": "Changement échoué"})
+                return jsonify({"error": f"net user échoué (code {result.returncode})"})
         else:
             return jsonify({"error": "Mot de passe actuel incorrect"})
     else:
@@ -319,8 +338,6 @@ def recup_values():
         # → Impossible via CLI, redirection Settings
         subprocess.run('start ms-settings:signinoptions', shell=True)
         return jsonify({"error": "Compte Microsoft détecté. Redirection vers les paramètres de connexion manuels..."})
-    
-    return jsonify({"success": True})
  
 # ════════════════════════════════════════
 # SECTION 6 : LANCEMENT APPLICATION

@@ -34,6 +34,28 @@ const signal  = document.getElementById('signal');
 const changeBtn = document.getElementById('btn-change');
 const btnDefine = document.getElementById('btn-define');
  
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    if (tab.dataset.target === 'panel-password') {
+      const spinner = document.getElementById('loading-spinner');
+      spinner.style.display = 'block';
+      
+      fetch('/has_password').then(res => res.json()).then(data => {
+        // cache spinner APRÈS affichage formulaire
+        if (data.has_password) {
+          document.getElementById('form-change').style.display = 'block';
+          changeBtn.style.display = 'block';
+        } else {
+          document.getElementById('form-define').style.display = 'block';
+          btnDefine.style.display = 'block';
+        }
+        spinner.style.display = 'none'; // ← ici après affichage
+      });
+    }
+  });
+});
+
 // ════════════════════════════════════════
 // SECTION 3 : VALIDATION CHAMPS MOT DE PASSE
 // ════════════════════════════════════════
@@ -172,7 +194,7 @@ btn.addEventListener('click', async () => {
   // ── Étape 1 : changement visuel "scanning" ──
   // Ajoute classe CSS .scanning → bouton vert + animation pulse
   btn.classList.add('scanning');
-  btn.innerHTML = '<span class="radar-icon"></span> SCANNING...';
+  btn.innerHTML = '<div class="spinner"></div> SCANNING';
   // Cache les résultats précédents
   errMsg.style.display = 'none';
   panel.style.display  = 'none';
@@ -234,7 +256,7 @@ btnDefine.addEventListener('click', async () => {
   if (new_Password && confirm_Password) {
     //Ajoute la classe CSS .scanning au bouton
     btnDefine.classList.add('scanning');
-    btnDefine.innerHTML = '<span class="radar-icon"></span> CHANGING...';
+    btnDefine.innerHTML = '<div class="spinner"></div> CHANGING';
     //Cache les résultats précédents
     passMsg.style.display = 'none';
     panel.style.display  = 'none';
@@ -323,7 +345,7 @@ changeBtn.addEventListener('click', async () => {
   // ── Étape 2 : changement visuel "changing" ──
   // Ajoute classe CSS .scanning → bouton vert + animation pulse
   changeBtn.classList.add('scanning');
-  changeBtn.innerHTML = '<span class="radar-icon"></span> CHANGING...';
+  changeBtn.innerHTML = '<div class="spinner"></div> CHANGING';
   // Cache les résultats précédents
   passMsg.style.display = 'none';
   panel.style.display  = 'none';
@@ -375,7 +397,7 @@ changeBtn.addEventListener('click', async () => {
         verifierChamps();
   
       } 
-      else if (data.error == 'Mot de passe actuel incorrect') {
+      if (data.error == 'Mot de passe actuel incorrect') {
         // CAS 2 : mot de passe actuel incorrect
         passMsg.textContent   = '⚠ ' + data.error;
         passMsg.className     = 'error';  // couleur rouge CSS
@@ -388,13 +410,19 @@ changeBtn.addEventListener('click', async () => {
         verifierChamps();
         
       }
-      else if (data.error == 'Les nouveaux mots de passe ne correspondent pas.'){
+      if (data.error == 'Les nouveaux mots de passe ne correspondent pas.'){
         // CAS 3 : nouveau mot de passe et confirmation ne correspondent pas
         passMsg.textContent   = '⚠ ' + data.error;
         passMsg.className     = 'error';  // couleur rouge CSS
         passMsg.style.display = 'block';
       }
-      else{
+      if (data.error) {
+        passMsg.textContent = '⚠ ' + data.error;
+        passMsg.className = 'error';
+        passMsg.style.display = 'block';
+        // vide champs
+      } 
+      else if (data.success){
         // CAS 4 : succès
         passMsg.textContent   = '✓ Mot de passe changé avec succès !';
         passMsg.className     = 'success';  // couleur verte CSS
