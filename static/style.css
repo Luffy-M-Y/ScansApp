@@ -372,7 +372,7 @@ body::after {
 }
 
 /* Bouton changer mot de passe — même base visuelle que #btn-scan */
-#btn-change {
+#btn-change, #btn-define {
   width: 100%;
   background: linear-gradient(135deg, #0f2744, #1a3d6e);
   border: 0.5px solid var(--blue-dim);
@@ -387,12 +387,12 @@ body::after {
   margin-top: 4px;
 }
 
-#btn-change:hover {
+#btn-change:hover, #btn-define:hover {
   background: linear-gradient(135deg, #162f52, #1e4880);
   border-color: var(--blue);
 }
 
-#btn-change:active { transform: scale(0.98); }
+#btn-change:active, #btn-define:active { transform: scale(0.98); }
 
 /* Message retour après tentative de changement — caché par défaut */
 #pass-msg {
@@ -515,4 +515,61 @@ body::after {
 #confirm-no:hover {
   background: #777;
   cursor: pointer;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-with-select {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.field-with-select select {
+  flex-shrink: 0;
+  margin-top: 0;
+  max-width: 120px;
+}
+
+.field-with-select .input-wrapper {
+  flex: 1;
+}
+
+select {
+  background-color: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-input);
+  padding: 6px 32px 6px 8px;
+  min-width: 100px;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  border-radius: 4px;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%233a7bd5' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 32px;
+}
+
+select option {
+  background-color: black;
+  color: white;
+  padding: 4px;
+}
+
+select option:checked {
+  background: var(--accent-blue);
+  color: white;
+}
+
+.field-with-select {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
 }

@@ -161,7 +161,39 @@ def check_passord_required(username):
 # ════════════════════════════════════════
 # SECTION 4 : VÉRIFICATION MOT DE PASSE
 # ════════════════════════════════════════
- 
+@app.route('/has_password')
+def has_password_route():
+    try:
+        with open(os.path.join(os.getenv('APPDATA'), 'user.txt'), 'r') as f:
+            username = f.read().strip()
+    except:
+        username = os.getenv('USERNAME')
+    
+    print(f"has_password result = {has_password(username)}")
+    
+    return jsonify({"has_password": has_password(username)})
+
+def has_password(username):
+    # Vérifie PasswordLastSet
+    result = subprocess.run(
+        ['powershell', '-Command', f'Get-LocalUser -Name "{username}" | Select-Object PasswordLastSet'],
+        capture_output=True, text=True, encoding="cp850",
+        creationflags=subprocess.CREATE_NO_WINDOW
+    )
+    if "/" not in result.stdout and ":" not in result.stdout:
+        return False  # jamais eu de mdp
+    
+    # A eu un mdp → vérifie avec LogonUser si toujours actif
+    try:
+        win32security.LogonUser(
+            username, None, '',
+            win32con.LOGON32_LOGON_NETWORK,
+            win32con.LOGON32_PROVIDER_DEFAULT
+        )
+        return False  # mdp vide réussit = pas de mdp
+    except:
+        return True
+    
 # Fonction 4.1 : Vérifie ancien mot de passe
 # Utilise : win32security.LogonUser (API Windows)
 # Logique :
@@ -183,7 +215,25 @@ def verifier_ancien_mdp(username,old_Password):
         return True
     except: 
         return False
- 
+
+def check_account_password_status(username):
+    try:
+        ps_cmd = f'''
+        Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+        $context = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
+        $context.ValidateCredentials('{username}', '')
+        '''
+        result = subprocess.run(['powershell', '-Command', ps_cmd], capture_output=True, text=True, encoding="cp850", creationflags=subprocess.CREATE_NO_WINDOW)
+        
+        # Si exception dans stderr
+        if "MethodInvocationException" in result.stderr or "PrincipalOperationException" in result.stderr:
+            return False  # Exception = mdp existe
+        
+        # Si pas d'exception, regarde stdout
+        return 'True' in result.stdout  # True = pas mdp
+    except:
+        return False  # Fallback = mdp existe
+    
 # ════════════════════════════════════════
 # SECTION 5 : CHANGEMENT MOT DE PASSE
 # ════════════════════════════════════════
@@ -203,6 +253,7 @@ def confirmation():
 
 @app.route('/change_password', methods=['POST'])         
 def recup_values():
+    print('recup value')
     # Étape 1 : Récupère username
     # Lit user.txt (créé par run.bat AVANT élévation admin)
     # Fallback : os.getenv('USERNAME') si fichier absent
@@ -217,24 +268,39 @@ def recup_values():
     
     # Étape 2 : Récupère données du formulaire
     data = request.get_json()
-    old_Password = data['old_password']
+    print(f"data reçu = {data}")
+    old_Password = old_Password = data.get('old_password', '')
     new_Password = data['new_password']
     confirm_Password = data['confirm_password']
     
     # Étape 3 : Valide que les deux nouveaux mdp correspondent
     if new_Password != confirm_Password:
         return jsonify({"error": "Les nouveaux mots de passe ne correspondent pas."})
- 
+     
     # Étape 4 : Vérifie type de compte (sécurité requise ou non)
-    if check_passord_required(username) == False:
-        # CAS 1 : "Mot de passe exigé = Non"
-        # → Peut changer avec net user après vérification ancien mdp
+    result_check = check_passord_required(username)
+    print(f"check_passord_required = {result_check}")
+    
+    if result_check == False:
+        # CAS 1 : Mot de passe non exigé
         print('la sortie est trouvée mot de passe non exigé')
- 
-        if verifier_ancien_mdp(username, old_Password) == True:
-            print("l'ancien mot de passe correspond")
-            
-            # Exécute : net user USERNAME NOUVEAUMDP
+        
+        # Utilise la fonction
+        account_has_no_password = check_account_password_status(username)
+        print(f"account_has_no_password = {account_has_no_password}")
+
+        # Applique la logique
+        if account_has_no_password and old_Password == '':
+            print("Le password est vide et la commande power shell a fonctionner")
+            proceed = True
+        elif not account_has_no_password and verifier_ancien_mdp(username, old_Password):
+            print("Le password est non vide et la verification à confirmée le password")
+            proceed = True
+        else:
+            print("Mot de passe de passe incorect")
+            proceed = False
+
+        if proceed:
             result = subprocess.run(
                 f'net user "{username}" "{new_Password}"',
                 capture_output=True,
@@ -242,17 +308,12 @@ def recup_values():
                 text=True,
                 shell=True
             )
-            
-            # Vérifie si net user a réussi
             if result.returncode == 0:
                 return jsonify({"success": True})
             else:
                 return jsonify({"error": "Changement échoué"})
         else:
-            # Ancien mdp incorrect
-            print("l'ancien mot de passe ne correspond pas")
             return jsonify({"error": "Mot de passe actuel incorrect"})
- 
     else:
         # CAS 2 : "Mot de passe exigé = Oui"
         # → Impossible via CLI, redirection Settings

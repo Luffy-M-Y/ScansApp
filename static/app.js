@@ -32,6 +32,7 @@ const passMsg = document.getElementById('pass-msg');
 const signal  = document.getElementById('signal');
 // Bouton CHANGE PASSWORD
 const changeBtn = document.getElementById('btn-change');
+const btnDefine = document.getElementById('btn-define');
  
 // ════════════════════════════════════════
 // SECTION 3 : VALIDATION CHAMPS MOT DE PASSE
@@ -43,20 +44,59 @@ const changeBtn = document.getElementById('btn-change');
 //   - Sinon → désactive + opacité réduite + curseur not-allowed
 // Appelée via : oninput="verifierChamps()" sur chaque input
 function verifierChamps() {
-  const old     = document.getElementById('old-pass').value;
-  const nouveau = document.getElementById('new-pass').value;
-  const confirm = document.getElementById('confirm-pass').value;
- 
-  // Si les 3 sont non vides → active le bouton, sinon désactive
-  if (old && nouveau && confirm) {
-    changeBtn.disabled     = false;
-    changeBtn.style.opacity = '1';
-    changeBtn.style.cursor  = 'pointer';
-  } else {
-    changeBtn.disabled     = true;
-    changeBtn.style.opacity = '0.5';
-    changeBtn.style.cursor  = 'not-allowed';
+  if (btnDefine.style.display === 'block') {
+    const newPassMode = document.getElementById('define-new-pass-mode').value;
+    const confirmPassMode = document.getElementById('define-confirm-pass-mode').value;
+    const newPass = document.getElementById('define-new-pass').value;
+    const confirmPass = document.getElementById('define-confirm-pass').value;
+    
+    let newPassValid = (newPassMode === 'empty') || (newPass !== '');
+    let confirmPassValid = (confirmPassMode === 'empty') || (confirmPass !== '');
+    
+    if (newPassValid && confirmPassValid) {
+      btnDefine.disabled = false;
+      btnDefine.style.opacity = '1';
+      btnDefine.style.cursor = 'pointer';
+    } else {
+      btnDefine.disabled = true;
+      btnDefine.style.opacity = '0.5';
+      btnDefine.style.cursor = 'not-allowed';
+    }
+  } else if (changeBtn.style.display === 'block') {
+    const oldPassMode = document.getElementById('old-pass-mode').value;
+    const newPassMode = document.getElementById('new-pass-mode').value;
+    const confirmPassMode = document.getElementById('confirm-pass-mode').value;
+    const oldPass = document.getElementById('old-pass').value;
+    const newPass = document.getElementById('new-pass').value;
+    const confirmPass = document.getElementById('confirm-pass').value;
+    
+    let oldPassValid = (oldPassMode === 'empty') || (oldPass !== '');
+    let newPassValid = (newPassMode === 'empty') || (newPass !== '');
+    let confirmPassValid = (confirmPassMode === 'empty') || (confirmPass !== '');
+    
+    if (oldPassValid && newPassValid && confirmPassValid) {
+      changeBtn.disabled = false;
+      changeBtn.style.opacity = '1';
+      changeBtn.style.cursor = 'pointer';
+    } else {
+      changeBtn.disabled = true;
+      changeBtn.style.opacity = '0.5';
+      changeBtn.style.cursor = 'not-allowed';
+    }
   }
+}
+function toggleField(fieldId) {
+  const mode = document.getElementById(fieldId + '-mode').value;
+  const input = document.getElementById(fieldId);
+  
+  if (mode === 'empty') {
+    input.disabled = true;
+    input.value = '';
+  } else {
+    input.disabled = false;
+    input.focus();
+  }
+  verifierChamps();
 }
 
 async function showConfirm() {
@@ -99,6 +139,25 @@ document.querySelectorAll('.tab').forEach(tab => {
     tab.classList.add('tab-active');
     // Affiche le panel correspondant — data-target dans le HTML indique quel id afficher
     document.getElementById(tab.dataset.target).style.display = 'block';
+    if (tab.dataset.target === 'panel-password') {
+      document.getElementById('form-define').style.display = 'none';
+      document.getElementById('form-change').style.display = 'none';
+      btnDefine.style.display = 'none';
+      changeBtn.style.display = 'none';
+            fetch('/has_password').then(res => res.json()).then(data => {
+        if (data.has_password) {
+          btnDefine.style.display = 'none';
+          document.getElementById('form-change').style.display = 'block';
+          changeBtn.style.display = 'block';
+
+        } else {
+          changeBtn.style.display = 'none';
+          document.getElementById('form-define').style.display = 'block';
+          btnDefine.style.display = 'block';
+
+        }
+      });
+    }
   });
 });
  
@@ -166,7 +225,92 @@ btn.addEventListener('click', async () => {
 // ════════════════════════════════════════
 // SECTION 6 : CHANGEMENT MOT DE PASSE
 // ════════════════════════════════════════
- 
+
+btnDefine.addEventListener('click', async () => {
+  //Recupère les valeurs des champs
+  let new_Password = document.getElementById('define-new-pass').value;
+  let confirm_Password = document.getElementById('define-confirm-pass').value;
+  //Si les champs sont remplis
+  if (new_Password && confirm_Password) {
+    //Ajoute la classe CSS .scanning au bouton
+    btnDefine.classList.add('scanning');
+    btnDefine.innerHTML = '<span class="radar-icon"></span> CHANGING...';
+    //Cache les résultats précédents
+    passMsg.style.display = 'none';
+    panel.style.display  = 'none';
+
+    if (await showConfirm()) {
+      console.log('Changement mot de passe confirmé');
+      try {
+        //Envoie la requete POST vers Flask /define_password
+        const res  = await fetch('/change_password', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            new_password: new_Password,
+            confirm_password: confirm_Password
+          })
+        })
+
+        //Convertit la réponse en objet JavaScript
+        const data = await res.json();
+
+        //Traite la réponse
+        if (data.error == 'Compte Microsoft détecté. Redirection vers Windows Settings...') {
+          passMsg.textContent   = '⚠ ' + data.error;
+          passMsg.className = 'error';
+          passMsg.style.display = 'block';
+
+          // Vide les champs
+          document.getElementById('define-new-pass').value = '';
+          document.getElementById('define-confirm-pass').value = '';
+
+          //Bouton desactive
+          verifierChamps();
+        }
+        else if (data.error == 'Les nouveaux mots de passe ne correspondent pas.'){
+          passMsg.textContent   = '⚠ ' + data.error;
+          passMsg.className = 'error';
+          passMsg.style.display = 'block';
+        }
+
+        else{
+          // CAS 3 : succès
+          passMsg.textContent   = '✓ Mot de passe défini avec succès !';
+          passMsg.className     = 'success';  // couleur verte CSS
+          passMsg.style.display = 'block';
+
+          // Vide les champs
+          document.getElementById('define-new-pass').value = '';
+          document.getElementById('define-confirm-pass').value = '';
+
+          //Bouton desactive
+          verifierChamps();
+
+          //Affiche le panel password
+          panel.style.display = 'block';
+        }
+
+      } catch (e) {
+        // CAS 4 : erreur réseau
+        passMsg.textContent   = '⚠ Impossible de contacter le serveur.';
+        passMsg.style.display = 'block';
+
+      } finally {
+          btnDefine.classList.remove('scanning');
+          btnDefine.innerHTML = '🔒 DÉFINIR LE MOT DE PASSE';
+        }
+      
+    }else {
+        console.log('Changement mot de passe annulé');
+        //Ajoute la classe CSS .scanning au bouton
+        btnDefine.classList.remove('scanning');
+        btnDefine.innerHTML = '<span class="radar-icon"></span> DEFINE PASSWORD';
+      }
+  }
+})
 // Écouteur : au clic sur le bouton CHANGE PASSWORD
 // Fonction : async = peut utiliser await pour requêtes asynchrones
 changeBtn.addEventListener('click', async () => {
